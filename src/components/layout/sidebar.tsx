@@ -36,7 +36,10 @@ const SIDEBAR_COPY = {
     users: "المستخدمون",
     settings: "الإعدادات",
     adminSection: "الإدارة",
+    mainSection: "التنقل",
     collapse: "تصغير",
+    appName: "RoadWatch",
+    appSub: "Monitoring",
   },
   en: {
     dashboard: "Dashboard",
@@ -46,7 +49,10 @@ const SIDEBAR_COPY = {
     users: "Users",
     settings: "Settings",
     adminSection: "Admin",
+    mainSection: "Navigation",
     collapse: "Collapse",
+    appName: "RoadWatch",
+    appSub: "Monitoring",
   },
 } as const;
 
@@ -64,19 +70,28 @@ function NavLink({
   pathname: string;
 }) {
   const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+
   return (
     <Link
       href={item.href}
       className={cn(
-        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200",
+        "group flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm font-medium transition-colors",
         isActive
-          ? "bg-sidebar-active text-white font-semibold"
-          : "text-sidebar-foreground/70 hover:bg-sidebar-active/50 hover:text-white",
-        collapsed && "justify-center px-2"
+          ? "bg-white/12 text-white"
+          : "text-sidebar-foreground/75 hover:bg-white/10 hover:text-white",
+        collapsed && "justify-center px-1.5"
       )}
     >
-      <item.icon className="h-5 w-5 shrink-0" />
-      {!collapsed && <span>{item.label}</span>}
+      <span
+        className={cn(
+          "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 transition-colors",
+          isActive && "border-white/25 bg-white/15",
+          !isActive && "group-hover:border-white/20 group-hover:bg-white/10"
+        )}
+      >
+        <item.icon className="h-4 w-4" />
+      </span>
+      {!collapsed && <span className="truncate">{item.label}</span>}
     </Link>
   );
 }
@@ -104,20 +119,28 @@ export function Sidebar({ isAdmin = false }: SidebarProps) {
     <div className="flex h-full flex-col">
       <div
         className={cn(
-          "flex h-16 items-center border-b border-white/10 px-4",
+          "flex h-16 items-center gap-2 border-b border-white/10 px-3",
           isCollapsed && "justify-center px-2"
         )}
       >
-        <div className="rounded-lg bg-sidebar-accent p-1.5">
-          <Shield className="h-5 w-5 text-white shrink-0" />
-        </div>
+        <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10">
+          <Shield className="h-4 w-4 text-white shrink-0" />
+        </span>
         {!isCollapsed && (
-          <span className="me-2 text-lg font-bold text-white">
-            RoadWatch
-          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-white">{copy.appName}</p>
+            <p className="text-[11px] text-sidebar-foreground/60">{copy.appSub}</p>
+          </div>
         )}
       </div>
-      <nav className="flex-1 space-y-1 p-3">
+
+      <nav className="flex-1 overflow-y-auto p-2">
+        {!isCollapsed && (
+          <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/45">
+            {copy.mainSection}
+          </p>
+        )}
+
         <div className="space-y-1">
           {navItems.map((item) => (
             <NavLink
@@ -128,11 +151,12 @@ export function Sidebar({ isAdmin = false }: SidebarProps) {
             />
           ))}
         </div>
+
         {isAdmin && (
           <>
             <div className="my-3 h-px bg-white/10" />
             {!isCollapsed && (
-              <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-widest text-white/40">
+              <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/45">
                 {copy.adminSection}
               </p>
             )}
@@ -149,11 +173,15 @@ export function Sidebar({ isAdmin = false }: SidebarProps) {
           </>
         )}
       </nav>
-      <div className="border-t border-white/10 p-3">
+
+      <div className="border-t border-white/10 p-2">
         <Button
           variant="ghost"
           size="sm"
-          className={cn("w-full text-sidebar-foreground/70 hover:text-white hover:bg-sidebar-active/50", isCollapsed && "px-2")}
+          className={cn(
+            "h-10 w-full rounded-xl border border-white/10 text-sidebar-foreground/80 hover:bg-white/10 hover:text-white",
+            isCollapsed && "px-0"
+          )}
           onClick={() => setCollapsed(!collapsed)}
         >
           {isCollapsed ? (
@@ -175,32 +203,33 @@ export function Sidebar({ isAdmin = false }: SidebarProps) {
 
   return (
     <>
-      {/* Desktop sidebar */}
       <aside
         className={cn(
           "hidden lg:flex h-screen flex-col bg-sidebar text-sidebar-foreground transition-all duration-300",
           isRtl ? "border-l border-white/10" : "border-r border-white/10",
-          collapsed ? "w-16" : "w-64"
+          collapsed ? "w-20" : "w-72"
         )}
       >
         {sidebarContent(collapsed)}
       </aside>
 
-      {/* Mobile sidebar */}
       <Sheet>
         <SheetTrigger asChild>
           <Button
             variant="ghost"
             size="icon"
             className={cn(
-              "lg:hidden fixed top-3 z-50",
+              "fixed top-3 z-50 lg:hidden rounded-lg border border-border bg-card",
               isRtl ? "right-3" : "left-3"
             )}
           >
             <Menu className="h-5 w-5" />
           </Button>
         </SheetTrigger>
-        <SheetContent side={isRtl ? "right" : "left"} className="w-64 p-0 bg-sidebar text-sidebar-foreground border-0">
+        <SheetContent
+          side={isRtl ? "right" : "left"}
+          className="w-72 border-white/10 bg-sidebar p-0 text-sidebar-foreground"
+        >
           {sidebarContent(false)}
         </SheetContent>
       </Sheet>
