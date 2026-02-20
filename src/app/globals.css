@@ -1,0 +1,145 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 98%;
+    --foreground: 150 20% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 150 20% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 150 20% 10%;
+    --primary: 153 52% 33%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 140 15% 95%;
+    --secondary-foreground: 150 20% 10%;
+    --muted: 140 15% 95%;
+    --muted-foreground: 150 10% 45%;
+    --accent: 140 15% 95%;
+    --accent-foreground: 150 20% 10%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 140 10% 90%;
+    --input: 140 10% 90%;
+    --ring: 153 52% 33%;
+    --radius: 0.5rem;
+
+    /* Custom tokens */
+    --green: 153 52% 33%;
+    --amber: 38 92% 50%;
+    --red: 0 84% 60%;
+    --gray: 150 10% 45%;
+
+    /* Sidebar tokens */
+    --sidebar-bg: 153 40% 15%;
+    --sidebar-foreground: 0 0% 95%;
+    --sidebar-active: 153 40% 22%;
+    --sidebar-accent: 152 60% 52%;
+
+    --chart-1: 153 52% 33%;
+    --chart-2: 38 92% 50%;
+    --chart-3: 0 84% 60%;
+    --chart-4: 199 89% 48%;
+    --chart-5: 142 71% 45%;
+  }
+
+  .dark {
+    --background: 150 20% 5%;
+    --foreground: 140 10% 95%;
+    --card: 150 15% 9%;
+    --card-foreground: 140 10% 95%;
+    --popover: 150 15% 9%;
+    --popover-foreground: 140 10% 95%;
+    --primary: 152 60% 52%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 150 15% 13%;
+    --secondary-foreground: 140 10% 95%;
+    --muted: 150 15% 13%;
+    --muted-foreground: 150 10% 60%;
+    --accent: 150 15% 13%;
+    --accent-foreground: 140 10% 95%;
+    --destructive: 0 62% 30%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 150 15% 15%;
+    --input: 150 15% 15%;
+    --ring: 152 60% 52%;
+
+    /* Custom tokens */
+    --green: 152 60% 52%;
+    --amber: 38 92% 50%;
+    --red: 0 84% 60%;
+    --gray: 150 10% 60%;
+
+    /* Sidebar tokens */
+    --sidebar-bg: 153 40% 15%;
+    --sidebar-foreground: 0 0% 95%;
+    --sidebar-active: 153 40% 22%;
+    --sidebar-accent: 152 60% 52%;
+
+    --chart-1: 152 60% 52%;
+    --chart-2: 38 92% 50%;
+    --chart-3: 0 84% 60%;
+    --chart-4: 199 89% 48%;
+    --chart-5: 142 71% 45%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-latin), var(--font-arabic), system-ui, sans-serif;
+  }
+}
+
+@layer utilities {
+  /* Clean card shadow */
+  .shadow-card {
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.04), 0 1px 2px -1px rgb(0 0 0 / 0.04);
+  }
+
+  /* Shimmer for skeleton loaders */
+  .shimmer {
+    background: linear-gradient(
+      90deg,
+      hsl(var(--muted) / 0.3) 0%,
+      hsl(var(--muted) / 0.5) 50%,
+      hsl(var(--muted) / 0.3) 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.5s ease-in-out infinite;
+  }
+
+  /* Micro-interactions */
+  .hover-lift {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .hover-lift:hover {
+    transform: translateY(-2px);
+  }
+
+  .press-effect {
+    transition: transform 0.1s ease;
+  }
+  .press-effect:active {
+    transform: scale(0.97);
+  }
+}
+
+/* Keyframes */
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes bell-shake {
+  0%, 100% { transform: rotate(0deg); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(10deg); }
+  60% { transform: rotate(-8deg); }
+  75% { transform: rotate(4deg); }
+}

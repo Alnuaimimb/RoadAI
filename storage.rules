@@ -1,0 +1,11 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Evidence files - readable by authenticated users, writable only by Admin SDK
+    match /evidence/{allPaths=**} {
+      allow read: if request.auth != null;
+      allow write: if false; // Only via Admin SDK
+    }
+  }
+}

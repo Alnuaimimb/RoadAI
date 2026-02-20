@@ -1,0 +1,58 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && request.auth.token.role == 'admin';
+    }
+
+    function isOperatorOrAdmin() {
+      return isAuthenticated() && (request.auth.token.role == 'operator' || request.auth.token.role == 'admin');
+    }
+
+    // Violations - readable by auth users, status/notes updatable by operators
+    match /violations/{violationId} {
+      allow read: if isAuthenticated();
+      allow update: if isOperatorOrAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'notes', 'verifiedBy', 'verifiedAt', 'auditTrail']);
+      allow create, delete: if false; // Only via Admin SDK
+    }
+
+    // Alerts - readable by auth, acknowledge-only updates
+    match /alerts/{alertId} {
+      allow read: if isAuthenticated();
+      allow update: if isOperatorOrAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acknowledged', 'acknowledgedBy', 'acknowledgedAt']);
+      allow create, delete: if false; // Only via Admin SDK
+    }
+
+    // Cameras - admin write only
+    match /cameras/{cameraId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // Daily Aggregates - read only (server writes)
+    match /dailyAggregates/{dateId} {
+      allow read: if isAuthenticated();
+      allow write: if false; // Only via Admin SDK
+    }
+
+    // Users collection
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // Config singleton
+    match /config/{configId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+  }
+}
