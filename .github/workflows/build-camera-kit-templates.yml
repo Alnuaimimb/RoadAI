@@ -1,0 +1,58 @@
+name: Build Camera Kit Templates
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "camera-runtime/**"
+      - ".github/workflows/build-camera-kit-templates.yml"
+
+jobs:
+  package-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install build tooling
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller
+      - name: Build template artifact
+        run: |
+          mkdir -p dist/camera-kit-template
+          cp camera-runtime/source/setup_wizard.py dist/camera-kit-template/
+          cp camera-runtime/templates/macos/START_HERE.command dist/camera-kit-template/
+          cp camera-runtime/templates/common/README.txt dist/camera-kit-template/
+      - name: Upload macOS template
+        uses: actions/upload-artifact@v4
+        with:
+          name: camera-kit-template-macos
+          path: dist/camera-kit-template
+
+  package-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install build tooling
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller
+      - name: Build template artifact
+        shell: bash
+        run: |
+          mkdir -p dist/camera-kit-template
+          cp camera-runtime/source/setup_wizard.py dist/camera-kit-template/
+          cp camera-runtime/templates/windows/START_HERE.bat dist/camera-kit-template/
+          cp camera-runtime/templates/common/README.txt dist/camera-kit-template/
+      - name: Upload Windows template
+        uses: actions/upload-artifact@v4
+        with:
+          name: camera-kit-template-windows
+          path: dist/camera-kit-template

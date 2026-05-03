@@ -36,3 +36,26 @@ export async function toggleUserActive(uid: string, active: boolean): Promise<vo
   const docRef = doc(db, "users", uid);
   await updateDoc(docRef, { active });
 }
+
+export async function inviteUser(
+  email: string,
+  displayName: string,
+  role: UserRole,
+  idToken: string
+): Promise<{ uid: string; setupLink: string }> {
+  const res = await fetch("/api/admin/users", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ email, displayName, role }),
+  });
+
+  if (!res.ok) {
+    const data = await res.json();
+    throw new Error(data.error || "Failed to invite user");
+  }
+
+  return res.json();
+}

@@ -1,11 +1,17 @@
 import type { ViolationType, ViolationStatus } from "@/lib/constants";
 
+export interface ViolationItem {
+  type: ViolationType;
+  confidence: number;
+}
+
 export interface Violation {
   id: string;
   plateNumber: string;
   violationType: ViolationType;
   status: ViolationStatus;
   confidence: number;
+  violations?: ViolationItem[];
   cameraId: string;
   cameraName: string;
   timestamp: Date;

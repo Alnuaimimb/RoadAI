@@ -12,8 +12,10 @@ export default function AnalyticsError({
   reset: () => void;
 }) {
   const { locale } = useLocale();
-  const title = locale === "ar" ? "تعذر تحميل التحليلات" : "Unable to load analytics";
-  const fallbackMessage = locale === "ar" ? "حدث خطأ غير متوقع." : "An unexpected error occurred.";
+  const title =
+    locale === "ar" ? "تعذر تحميل التحليلات" : "Unable to load analytics";
+  const fallbackMessage =
+    locale === "ar" ? "حدث خطأ غير متوقع." : "An unexpected error occurred.";
   const retry = locale === "ar" ? "إعادة المحاولة" : "Try again";
 
   return (

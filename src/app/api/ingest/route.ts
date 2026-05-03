@@ -2,8 +2,49 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, getAdminStorage } from "@/lib/firebase/admin";
 import { ingestSchema } from "@/lib/schemas/ingest.schema";
 import { checkRateLimit } from "@/lib/rate-limiter";
-import { FieldValue } from "firebase-admin/firestore";
 import { getViolationTypeLabel } from "@/lib/constants";
+import {
+  PLATE_RECOGNIZER_API_URL,
+  resolvePlateRecognizerToken,
+} from "@/lib/server/plate-recognizer";
+
+function normalizePlate(value: string): string | null {
+  const normalized = value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return normalized.length >= 4 && normalized.length <= 10 ? normalized : null;
+}
+
+async function recognizePlateWithPR(imageBase64: string, token: string): Promise<string | null> {
+  try {
+    const buffer = Buffer.from(imageBase64, "base64");
+    const formData = new FormData();
+    formData.append("upload", new Blob([buffer], { type: "image/jpeg" }), "plate.jpg");
+
+    const response = await fetch(PLATE_RECOGNIZER_API_URL, {
+      method: "POST",
+      headers: { Authorization: `Token ${token}` },
+      body: formData,
+    });
+
+    if (!response.ok) return null;
+
+    const data = await response.json() as {
+      results?: Array<{ plate?: string; score?: number }>;
+    };
+    const result = data.results?.[0];
+    if (!result?.plate) return null;
+    if (typeof result.score === "number" && result.score < 0.75) return null;
+    return normalizePlate(result.plate);
+  } catch {
+    return null;
+  }
+}
+
+function getCameraConfidenceThreshold(cameraData: Record<string, unknown>): number {
+  const config = cameraData.config as { confidenceThreshold?: unknown } | undefined;
+  return typeof config?.confidenceThreshold === "number"
+    ? config.confidenceThreshold
+    : 0.75;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -54,7 +95,39 @@ export async function POST(request: NextRequest) {
     }
 
     const cameraData = cameraDoc.data()!;
+
+    // Use Plate Recognizer as the source of truth. Do not store fallback local OCR text.
+    let finalPlateNumber: string | null = null;
+    const prToken = resolvePlateRecognizerToken(cameraData.plateRecognizerToken);
+    if (prToken && payload.plateCropBase64) {
+      finalPlateNumber = await recognizePlateWithPR(payload.plateCropBase64, prToken);
+    }
+    if (!finalPlateNumber) {
+      return NextResponse.json(
+        { ignored: true, reason: "Plate Recognizer could not read the plate crop" },
+        { status: 202 }
+      );
+    }
+
     const violationId = `v_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+    // Normalize to violations array (support both old single and new multi format)
+    const normalizedViolations = payload.violations ?? [
+      { type: payload.violationType!, confidence: payload.confidence! },
+    ];
+    const confidenceThreshold = getCameraConfidenceThreshold(cameraData);
+    const acceptedViolations = normalizedViolations.filter(
+      (violation) => violation.confidence >= confidenceThreshold
+    );
+    if (!acceptedViolations.length) {
+      return NextResponse.json(
+        { ignored: true, reason: "Violation confidence is below the camera threshold" },
+        { status: 202 }
+      );
+    }
+    const primaryViolation = acceptedViolations.reduce((a, b) =>
+      a.confidence >= b.confidence ? a : b
+    );
 
     // 5. Upload evidence to Storage
     let frameUrl: string | undefined;
@@ -94,10 +167,11 @@ export async function POST(request: NextRequest) {
 
     // 6. Create violation document
     await db.collection("violations").doc(violationId).set({
-      plateNumber: payload.plateNumber.toUpperCase(),
-      violationType: payload.violationType,
+      plateNumber: finalPlateNumber,
+      violationType: primaryViolation.type,
+      violations: acceptedViolations,
       status: "pending",
-      confidence: payload.confidence,
+      confidence: primaryViolation.confidence,
       cameraId: payload.cameraId,
       cameraName: cameraData.name || payload.cameraId,
       timestamp,
@@ -119,22 +193,24 @@ export async function POST(request: NextRequest) {
 
     // 7. Create alert
     const severity =
-      payload.confidence > 0.9
+      primaryViolation.confidence > 0.9
         ? "critical"
-        : payload.confidence > 0.8
+        : primaryViolation.confidence > 0.8
         ? "high"
-        : payload.confidence > 0.7
+        : primaryViolation.confidence > 0.7
         ? "medium"
         : "low";
 
-    const typeLabel = getViolationTypeLabel(payload.violationType, "en");
+    const typeLabels = acceptedViolations
+      .map((v) => getViolationTypeLabel(v.type, "en"))
+      .join(", ");
 
     const alertRef = await db.collection("alerts").add({
       violationId,
-      title: `Detected ${typeLabel}`,
-      description: `Plate ${payload.plateNumber.toUpperCase()} - ${cameraData.name || payload.cameraId}`,
-      violationType: payload.violationType,
-      plateNumber: payload.plateNumber.toUpperCase(),
+      title: `Detected ${typeLabels}`,
+      description: `Plate ${finalPlateNumber} - ${cameraData.name || payload.cameraId}`,
+      violationType: primaryViolation.type,
+      plateNumber: finalPlateNumber,
       severity,
       cameraId: payload.cameraId,
       cameraName: cameraData.name || payload.cameraId,
@@ -142,36 +218,7 @@ export async function POST(request: NextRequest) {
       acknowledged: false,
     });
 
-    // 8. Update daily aggregates atomically
-    const dateStr = timestamp.toISOString().split("T")[0];
-    const hour = timestamp.getHours();
-    const aggRef = db.collection("dailyAggregates").doc(dateStr);
-
-    await db.runTransaction(async (tx) => {
-      const aggDoc = await tx.get(aggRef);
-      if (aggDoc.exists) {
-        tx.update(aggRef, {
-          total: FieldValue.increment(1),
-          [`byType.${payload.violationType}`]: FieldValue.increment(1),
-          [`byStatus.pending`]: FieldValue.increment(1),
-          [`byCamera.${payload.cameraId}`]: FieldValue.increment(1),
-          [`byHour.${hour}`]: FieldValue.increment(1),
-        });
-      } else {
-        const byHour = Array(24).fill(0);
-        byHour[hour] = 1;
-        tx.set(aggRef, {
-          date: dateStr,
-          total: 1,
-          byType: { [payload.violationType]: 1 },
-          byStatus: { pending: 1 },
-          byCamera: { [payload.cameraId]: 1 },
-          byHour,
-        });
-      }
-    });
-
-    // 9. Update camera lastEventAt
+    // 8. Update camera lastEventAt
     await db.collection("cameras").doc(payload.cameraId).update({
       lastEventAt: timestamp,
     });

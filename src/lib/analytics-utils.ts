@@ -1,68 +1,118 @@
-import type { DailyAggregate } from "@/types/analytics";
-import { getViolationTypeLabel, type AppLocale } from "@/lib/constants";
+import type { Violation } from "@/types";
 
-export function computeTotalViolations(data: DailyAggregate[]): number {
-  return data.reduce((sum, d) => sum + d.total, 0);
+export interface DateCount {
+  date: string;
+  count: number;
 }
 
-export function computeTopViolationType(data: DailyAggregate[], locale?: AppLocale): string {
-  const totals: Record<string, number> = {};
-  data.forEach((d) => {
-    Object.entries(d.byType).forEach(([type, count]) => {
-      totals[type] = (totals[type] || 0) + count;
-    });
-  });
-
-  const topEntry = Object.entries(totals).sort(([, a], [, b]) => b - a)[0];
-  if (!topEntry) return locale === "en" ? "Unavailable" : "غير متاح";
-  return getViolationTypeLabel(topEntry[0], locale);
+export interface NameValue {
+  name: string;
+  value: number;
 }
 
-export function computeTrendPercentage(data: DailyAggregate[]): number {
-  if (data.length < 2) return 0;
-
-  const mid = Math.floor(data.length / 2);
-  const firstHalf = data.slice(0, mid);
-  const secondHalf = data.slice(mid);
-
-  const firstTotal = firstHalf.reduce((sum, d) => sum + d.total, 0);
-  const secondTotal = secondHalf.reduce((sum, d) => sum + d.total, 0);
-
-  if (firstTotal === 0) return secondTotal > 0 ? 100 : 0;
-  return Math.round(((secondTotal - firstTotal) / firstTotal) * 100);
+export interface HourCount {
+  hour: string;
+  count: number;
 }
 
-export function computePeakHour(data: DailyAggregate[]): number {
-  const hourlyTotals = Array.from({ length: 24 }, () => 0);
-  data.forEach((d) => {
-    d.byHour.forEach((count, hour) => {
-      hourlyTotals[hour] += count;
-    });
-  });
+export interface AnalyticsSummary {
+  total: number;
+  verifiedRate: number;
+  avgConfidence: number;
+  peakHour: string;
+}
 
-  let peakHour = 0;
-  let maxCount = 0;
-  hourlyTotals.forEach((count, hour) => {
-    if (count > maxCount) {
-      maxCount = count;
-      peakHour = hour;
+/**
+ * Group violations by date, filling in zero-count days within the range.
+ */
+export function groupViolationsByDate(
+  violations: Violation[],
+  startDate: string,
+  endDate: string
+): DateCount[] {
+  const counts = new Map<string, number>();
+
+  // Fill all dates in range with 0
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    counts.set(d.toISOString().split("T")[0], 0);
+  }
+
+  // Count violations per date
+  for (const v of violations) {
+    const key = v.timestamp.toISOString().split("T")[0];
+    if (counts.has(key)) {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
     }
-  });
+  }
 
-  return peakHour;
+  return Array.from(counts.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, count]) => ({ date, count }));
 }
 
-export function computeCameraRanking(
-  data: DailyAggregate[]
-): { cameraId: string; count: number }[] {
-  const totals: Record<string, number> = {};
-  data.forEach((d) => {
-    Object.entries(d.byCamera).forEach(([cam, count]) => {
-      totals[cam] = (totals[cam] || 0) + count;
-    });
-  });
+/**
+ * Count violations by a given field (e.g. violationType, status).
+ */
+export function countByField(
+  violations: Violation[],
+  field: keyof Violation
+): NameValue[] {
+  const counts = new Map<string, number>();
+  for (const v of violations) {
+    const key = String(v[field]);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return Array.from(counts.entries()).map(([name, value]) => ({ name, value }));
+}
 
-  return Object.entries(totals)
-    .map(([cameraId, count]) => ({ cameraId, count }))
-    .sort((a, b) => b.count - a.count);
+/**
+ * Compute hourly distribution (24 buckets: "00" through "23").
+ */
+export function computeHourlyDistribution(violations: Violation[]): HourCount[] {
+  const buckets = Array.from({ length: 24 }, () => 0);
+  for (const v of violations) {
+    buckets[v.timestamp.getHours()] += 1;
+  }
+  return buckets.map((count, i) => ({
+    hour: i.toString().padStart(2, "0"),
+    count,
+  }));
+}
+
+/**
+ * Compute summary metrics from a set of violations.
+ */
+export function computeAnalyticsSummary(violations: Violation[]): AnalyticsSummary {
+  const total = violations.length;
+
+  const verifiedCount = violations.filter((v) => v.status === "verified").length;
+  const verifiedRate = total > 0 ? Math.round((verifiedCount / total) * 100) : 0;
+
+  const avgConfidence =
+    total > 0
+      ? Math.round(
+          (violations.reduce((sum, v) => sum + v.confidence, 0) / total) * 100
+        ) / 100
+      : 0;
+
+  // Peak hour
+  const buckets = Array.from({ length: 24 }, () => 0);
+  for (const v of violations) {
+    buckets[v.timestamp.getHours()] += 1;
+  }
+  const peakHourIndex = buckets.reduce(
+    (maxH, count, h, arr) => (count > arr[maxH] ? h : maxH),
+    0
+  );
+  const peakHourEnd = (peakHourIndex + 1) % 24;
+  const peakHour =
+    total > 0
+      ? `${peakHourIndex.toString().padStart(2, "0")}:00 - ${peakHourEnd
+          .toString()
+          .padStart(2, "0")}:00`
+      : "--";
+
+  return { total, verifiedRate, avgConfidence, peakHour };
 }

@@ -73,6 +73,57 @@ export async function updateViolationStatus(
   });
 }
 
+export async function updatePlateNumber(
+  id: string,
+  plateNumber: string,
+  userId: string,
+  userName: string,
+  oldPlateNumber: string
+): Promise<void> {
+  const docRef = doc(db, "violations", id);
+  const auditEntry = {
+    id: `audit_${Date.now()}`,
+    action: "Plate number updated",
+    userId,
+    userName,
+    timestamp: Timestamp.now(),
+    details: `${oldPlateNumber} → ${plateNumber}`,
+  };
+
+  await updateDoc(docRef, {
+    plateNumber,
+    auditTrail: arrayUnion(auditEntry),
+  });
+}
+
+export async function updateViolations(
+  id: string,
+  violations: Array<{ type: string; confidence: number }>,
+  userId: string,
+  userName: string,
+  addedTypes: string[]
+): Promise<void> {
+  const docRef = doc(db, "violations", id);
+  const primaryViolation = violations.reduce((a, b) =>
+    a.confidence >= b.confidence ? a : b
+  );
+  const auditEntry = {
+    id: `audit_${Date.now()}`,
+    action: "Violations updated",
+    userId,
+    userName,
+    timestamp: Timestamp.now(),
+    details: `Added: ${addedTypes.join(", ")}`,
+  };
+
+  await updateDoc(docRef, {
+    violations,
+    violationType: primaryViolation.type,
+    confidence: primaryViolation.confidence,
+    auditTrail: arrayUnion(auditEntry),
+  });
+}
+
 export async function addNote(
   id: string,
   userId: string,

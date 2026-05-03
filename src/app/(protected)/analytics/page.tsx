@@ -1,174 +1,361 @@
 "use client";
 
-import { useState } from "react";
-import dynamic from "next/dynamic";
-import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
-import { LoadingSpinner } from "@/components/shared/loading-spinner";
-import { EmptyState } from "@/components/shared/empty-state";
-import { Button } from "@/components/ui/button";
+import { useMemo } from "react";
 import { motion } from "framer-motion";
-import { staggerContainer } from "@/lib/animations";
-import { BarChart3, TrendingUp, AlertTriangle, Clock, AlertCircle } from "lucide-react";
-import { mockDailyAggregates } from "@/__mocks__/analytics";
-import { useAnalytics } from "@/hooks/use-analytics";
+import { staggerContainer, staggerItem } from "@/lib/animations";
+import { useViolations } from "@/hooks/use-violations";
+import { useDateRange, type DateRangePreset } from "@/hooks/use-date-range";
 import { useLocale } from "@/hooks/use-locale";
-import { computePeakHour, computeTopViolationType, computeTrendPercentage } from "@/lib/analytics-utils";
+import { LoadingSpinner } from "@/components/shared/loading-spinner";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import {
+  Activity,
+  CheckCircle2,
+  Clock3,
+  BarChart3,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  getViolationTypeLabel,
+  getViolationStatusLabel,
+  type AppLocale,
+} from "@/lib/constants";
+import {
+  groupViolationsByDate,
+  countByField,
+  computeHourlyDistribution,
+  computeAnalyticsSummary,
+} from "@/lib/analytics-utils";
+import {
+  ViolationsOverTimeChart,
+  ViolationsByTypeChart,
+  ViolationsByStatusChart,
+  HourlyDistributionChart,
+} from "@/components/charts/analytics-charts";
 
-const ViolationsOverTime = dynamic(
-  () =>
-    import("@/components/charts/violations-over-time").then(
-      (mod) => mod.ViolationsOverTime
-    ),
-  { ssr: false }
-);
+type TileTone = "green" | "amber" | "red" | "slate" | "blue";
 
-const ViolationsByType = dynamic(
-  () =>
-    import("@/components/charts/violations-by-type").then(
-      (mod) => mod.ViolationsByType
-    ),
-  { ssr: false }
-);
+const tileToneStyles: Record<
+  TileTone,
+  { iconBg: string; icon: string; detail: string }
+> = {
+  green: {
+    iconBg: "bg-emerald-500/10",
+    icon: "text-emerald-600 dark:text-emerald-400",
+    detail: "text-emerald-600 dark:text-emerald-400",
+  },
+  amber: {
+    iconBg: "bg-amber-500/10",
+    icon: "text-amber-600 dark:text-amber-400",
+    detail: "text-amber-600 dark:text-amber-400",
+  },
+  red: {
+    iconBg: "bg-red-500/10",
+    icon: "text-red-600 dark:text-red-400",
+    detail: "text-red-600 dark:text-red-400",
+  },
+  blue: {
+    iconBg: "bg-blue-500/10",
+    icon: "text-blue-600 dark:text-blue-400",
+    detail: "text-blue-600 dark:text-blue-400",
+  },
+  slate: {
+    iconBg: "bg-muted",
+    icon: "text-muted-foreground",
+    detail: "text-muted-foreground",
+  },
+};
 
-const ViolationsByStatus = dynamic(
-  () =>
-    import("@/components/charts/violations-by-status").then(
-      (mod) => mod.ViolationsByStatus
-    ),
-  { ssr: false }
-);
+interface MetricTileProps {
+  label: string;
+  value: string | number;
+  detail?: string;
+  icon: LucideIcon;
+  tone?: TileTone;
+}
 
-const HourlyDistribution = dynamic(
-  () =>
-    import("@/components/charts/hourly-distribution").then(
-      (mod) => mod.HourlyDistribution
-    ),
-  { ssr: false }
-);
+function MetricTile({
+  label,
+  value,
+  detail,
+  icon: Icon,
+  tone = "slate",
+}: MetricTileProps) {
+  const toneStyle = tileToneStyles[tone];
+
+  return (
+    <motion.div variants={staggerItem}>
+      <Card className="h-full rounded-xl border-border/70 bg-card shadow-none">
+        <CardContent className="p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                {label}
+              </p>
+              <p className="truncate text-xl font-semibold tracking-tight">
+                {value}
+              </p>
+              {detail && (
+                <p
+                  className={cn(
+                    "truncate text-xs font-medium",
+                    toneStyle.detail
+                  )}
+                >
+                  {detail}
+                </p>
+              )}
+            </div>
+            <span
+              className={cn(
+                "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
+                toneStyle.iconBg
+              )}
+            >
+              <Icon className={cn("h-4 w-4", toneStyle.icon)} />
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+    </motion.div>
+  );
+}
 
 const ANALYTICS_COPY = {
   ar: {
-    ranges: [
-      { label: "٧ أيام", days: 7 },
-      { label: "٣٠ يومًا", days: 30 },
-      { label: "٩٠ يومًا", days: 90 },
-    ],
-    loadError: "تعذر تحميل التحليلات",
     title: "التحليلات",
-    fallbackDescription: "لا توجد بيانات مجمعة كافية بعد. يتم عرض بيانات تجريبية مؤقتًا.",
-    normalDescription: "اتجاهات المخالفات والرؤى",
+    description: "إحصائيات ورسوم بيانية للمخالفات المرصودة",
     totalViolations: "إجمالي المخالفات",
-    dailyAverage: "المتوسط اليومي",
-    topViolationType: "الأكثر شيوعًا",
+    verifiedRate: "نسبة التحقق",
+    avgConfidence: "متوسط الثقة",
     peakHour: "ساعة الذروة",
+    overTime: "المخالفات بمرور الوقت",
+    byType: "حسب نوع المخالفة",
+    byStatus: "حسب الحالة",
+    hourly: "التوزيع بالساعة",
+    noData: "لا توجد بيانات للفترة المحددة",
+    last7d: "٧ أيام",
+    last30d: "٣٠ يوم",
+    last90d: "٩٠ يوم",
+    inRange: "في الفترة",
   },
   en: {
-    ranges: [
-      { label: "7 Days", days: 7 },
-      { label: "30 Days", days: 30 },
-      { label: "90 Days", days: 90 },
-    ],
-    loadError: "Unable to load analytics",
     title: "Analytics",
-    fallbackDescription: "Not enough aggregate data yet. Showing temporary sample data.",
-    normalDescription: "Violation trends and insights",
+    description: "Charts and metrics for detected violations",
     totalViolations: "Total Violations",
-    dailyAverage: "Daily Average",
-    topViolationType: "Most Common Type",
+    verifiedRate: "Verified Rate",
+    avgConfidence: "Avg Confidence",
     peakHour: "Peak Hour",
+    overTime: "Violations Over Time",
+    byType: "By Violation Type",
+    byStatus: "By Status",
+    hourly: "Hourly Distribution",
+    noData: "No data for the selected period",
+    last7d: "7 Days",
+    last30d: "30 Days",
+    last90d: "90 Days",
+    inRange: "in range",
   },
 } as const;
+
+const PRESETS: { key: DateRangePreset; labelKey: "last7d" | "last30d" | "last90d" }[] = [
+  { key: "7d", labelKey: "last7d" },
+  { key: "30d", labelKey: "last30d" },
+  { key: "90d", labelKey: "last90d" },
+];
+
+function buildLabelMap(
+  keys: string[],
+  getter: (key: string, locale: AppLocale) => string,
+  locale: AppLocale
+): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const k of keys) {
+    map[k] = getter(k, locale);
+  }
+  return map;
+}
 
 export default function AnalyticsPage() {
   const { locale } = useLocale();
   const copy = ANALYTICS_COPY[locale];
-  const [selectedRange, setSelectedRange] = useState(30);
-  const { aggregates, loading, error } = useAnalytics(selectedRange);
+  const { violations, loading } = useViolations();
+  const { startDate, endDate, preset, setPreset } = useDateRange("30d");
+
+  // Filter violations to the selected date range
+  const filtered = useMemo(() => {
+    const start = new Date(startDate);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    return violations.filter((v) => v.timestamp >= start && v.timestamp <= end);
+  }, [violations, startDate, endDate]);
+
+  // Compute all derived data
+  const overTimeData = useMemo(
+    () => groupViolationsByDate(filtered, startDate, endDate),
+    [filtered, startDate, endDate]
+  );
+
+  const byTypeData = useMemo(
+    () => countByField(filtered, "violationType"),
+    [filtered]
+  );
+
+  const byStatusData = useMemo(
+    () => countByField(filtered, "status"),
+    [filtered]
+  );
+
+  const hourlyData = useMemo(
+    () => computeHourlyDistribution(filtered),
+    [filtered]
+  );
+
+  const summary = useMemo(
+    () => computeAnalyticsSummary(filtered),
+    [filtered]
+  );
+
+  const typeLabelMap = useMemo(
+    () =>
+      buildLabelMap(
+        byTypeData.map((d) => d.name),
+        getViolationTypeLabel,
+        locale
+      ),
+    [byTypeData, locale]
+  );
+
+  const statusLabelMap = useMemo(
+    () =>
+      buildLabelMap(
+        byStatusData.map((d) => d.name),
+        getViolationStatusLabel,
+        locale
+      ),
+    [byStatusData, locale]
+  );
 
   if (loading) {
     return <LoadingSpinner />;
   }
 
-  if (error) {
-    return (
-      <EmptyState
-        icon={AlertCircle}
-        title={copy.loadError}
-        description={error.message}
-      />
-    );
-  }
-
-  const fallbackData = mockDailyAggregates.slice(-selectedRange);
-  const data = aggregates.length > 0 ? aggregates : fallbackData;
-  const isUsingFallbackData = aggregates.length === 0;
-  const totalViolations = data.reduce((sum, d) => sum + d.total, 0);
-  const avgPerDay = Math.round(totalViolations / Math.max(data.length, 1));
-  const topType = computeTopViolationType(data, locale);
-  const peakHour = computePeakHour(data).toString().padStart(2, "0");
-  const trendPercentage = computeTrendPercentage(data);
-
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={copy.title}
-        description={
-          isUsingFallbackData
-            ? copy.fallbackDescription
-            : copy.normalDescription
-        }
-        actions={
-          <div className="flex gap-1 rounded-lg bg-muted p-1">
-            {copy.ranges.map((r) => (
-              <Button
-                key={r.days}
-                variant="ghost"
-                size="sm"
-                className={cn(
-                  "text-xs",
-                  selectedRange === r.days && "bg-background shadow-sm"
-                )}
-                onClick={() => setSelectedRange(r.days)}
-              >
-                {r.label}
-              </Button>
-            ))}
-          </div>
-        }
-      />
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {copy.title}
+          </h1>
+          <p className="text-sm text-muted-foreground">{copy.description}</p>
+        </div>
 
+        {/* Date range presets */}
+        <div className="flex gap-1.5">
+          {PRESETS.map((p) => (
+            <Button
+              key={p.key}
+              variant={preset === p.key ? "default" : "outline"}
+              size="sm"
+              className="h-8 rounded-lg text-xs"
+              onClick={() => setPreset(p.key)}
+            >
+              {copy[p.labelKey]}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      {/* Summary tiles */}
       <motion.div
         variants={staggerContainer}
         initial="initial"
         animate="animate"
-        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
       >
-        <StatCard
-          title={copy.totalViolations}
-          value={totalViolations}
-          icon={AlertTriangle}
-          trend={{
-            value: Math.abs(trendPercentage),
-            isPositive: trendPercentage <= 0,
-          }}
+        <MetricTile
+          label={copy.totalViolations}
+          value={summary.total}
+          icon={BarChart3}
+          detail={`${copy.inRange}`}
+          tone="blue"
         />
-        <StatCard title={copy.dailyAverage} value={avgPerDay} icon={BarChart3} />
-        <StatCard
-          title={copy.topViolationType}
-          value={topType}
-          icon={TrendingUp}
+        <MetricTile
+          label={copy.verifiedRate}
+          value={`${summary.verifiedRate}%`}
+          icon={CheckCircle2}
+          tone={summary.verifiedRate >= 50 ? "green" : "amber"}
         />
-        <StatCard title={copy.peakHour} value={`${peakHour}:00`} icon={Clock} />
+        <MetricTile
+          label={copy.avgConfidence}
+          value={`${(summary.avgConfidence * 100).toFixed(0)}%`}
+          icon={Activity}
+          tone={summary.avgConfidence >= 0.8 ? "green" : "amber"}
+        />
+        <MetricTile
+          label={copy.peakHour}
+          value={summary.peakHour}
+          icon={Clock3}
+          tone="slate"
+        />
       </motion.div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <ViolationsOverTime data={data} />
-        <ViolationsByType data={data} />
-        <ViolationsByStatus data={data} />
-        <HourlyDistribution data={data} />
-      </div>
+      {/* Charts 2x2 grid */}
+      {filtered.length === 0 ? (
+        <Card className="rounded-xl border-border/70 bg-card shadow-none">
+          <CardContent className="flex items-center justify-center py-16">
+            <p className="text-sm text-muted-foreground">{copy.noData}</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card className="rounded-xl border-border/70 bg-card shadow-none">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">{copy.overTime}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ViolationsOverTimeChart data={overTimeData} locale={locale} />
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-xl border-border/70 bg-card shadow-none">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">{copy.byType}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ViolationsByTypeChart
+                data={byTypeData}
+                labelMap={typeLabelMap}
+              />
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-xl border-border/70 bg-card shadow-none">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">{copy.byStatus}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ViolationsByStatusChart
+                data={byStatusData}
+                labelMap={statusLabelMap}
+              />
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-xl border-border/70 bg-card shadow-none">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">{copy.hourly}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <HourlyDistributionChart data={hourlyData} locale={locale} />
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

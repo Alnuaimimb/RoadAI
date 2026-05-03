@@ -5,10 +5,9 @@ import {
   type FirestoreDataConverter,
   Timestamp,
 } from "firebase/firestore";
-import type { Violation } from "@/types/violation";
+import type { Violation, ViolationItem } from "@/types/violation";
 import type { Alert } from "@/types/alert";
 import type { Camera } from "@/types/camera";
-import type { DailyAggregate } from "@/types/analytics";
 
 function toDate(value: unknown): Date {
   if (value instanceof Timestamp) return value.toDate();
@@ -27,6 +26,7 @@ export const violationConverter: FirestoreDataConverter<Violation> = {
     return {
       plateNumber: violation.plateNumber,
       violationType: violation.violationType,
+      violations: violation.violations || null,
       status: violation.status,
       confidence: violation.confidence,
       cameraId: violation.cameraId,
@@ -54,6 +54,12 @@ export const violationConverter: FirestoreDataConverter<Violation> = {
       id: snapshot.id,
       plateNumber: data.plateNumber,
       violationType: data.violationType,
+      violations: data.violations
+        ? (data.violations as Record<string, unknown>[]).map((v) => ({
+            type: v.type as ViolationItem["type"],
+            confidence: v.confidence as number,
+          }))
+        : undefined,
       status: data.status,
       confidence: data.confidence,
       cameraId: data.cameraId,
@@ -146,22 +152,3 @@ export const cameraConverter: FirestoreDataConverter<Camera> = {
   },
 };
 
-export const dailyAggregateConverter: FirestoreDataConverter<DailyAggregate> = {
-  toFirestore(agg: DailyAggregate): DocumentData {
-    return { ...agg };
-  },
-  fromFirestore(
-    snapshot: QueryDocumentSnapshot<DocumentData>,
-    options?: SnapshotOptions
-  ): DailyAggregate {
-    const data = snapshot.data(options);
-    return {
-      date: data.date || snapshot.id,
-      total: data.total || 0,
-      byType: data.byType || {},
-      byStatus: data.byStatus || {},
-      byCamera: data.byCamera || {},
-      byHour: data.byHour || Array(24).fill(0),
-    };
-  },
-};

@@ -10,7 +10,8 @@ import { CameraFormDialog } from "@/components/admin/camera-form-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { LoadingSpinner } from "@/components/shared/loading-spinner";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, Edit, AlertCircle } from "lucide-react";
+import { Plus, Trash2, Edit, AlertCircle, Plug } from "lucide-react";
+import Link from "next/link";
 import { formatRelativeTime } from "@/lib/utils";
 import type { Camera } from "@/types";
 import { createCamera, updateCamera, deleteCamera } from "@/services/cameras.service";
@@ -33,6 +34,7 @@ const CAMERAS_COPY = {
     title: "إدارة الكاميرات",
     description: "إضافة الكاميرات وتعديلها وإدارتها",
     addCamera: "إضافة كاميرا",
+    connectCamera: "ربط كاميرا",
     emptyMessage: "لا توجد كاميرات مهيأة",
     emptyDescription: "أضف أول كاميرا لبدء المراقبة",
     deleteTitle: "حذف الكاميرا",
@@ -55,6 +57,7 @@ const CAMERAS_COPY = {
     title: "Camera Management",
     description: "Add, edit, and manage cameras",
     addCamera: "Add Camera",
+    connectCamera: "Connect Camera",
     emptyMessage: "No cameras configured",
     emptyDescription: "Add your first camera to start monitoring",
     deleteTitle: "Delete Camera",
@@ -225,10 +228,18 @@ export default function CamerasPage() {
         title={copy.title}
         description={copy.description}
         actions={
-          <Button onClick={handleOpenCreate}>
-            <Plus className="me-2 h-4 w-4" />
-            {copy.addCamera}
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" asChild>
+              <Link href="/admin/cameras/connect">
+                <Plug className="me-2 h-4 w-4" />
+                {copy.connectCamera}
+              </Link>
+            </Button>
+            <Button onClick={handleOpenCreate}>
+              <Plus className="me-2 h-4 w-4" />
+              {copy.addCamera}
+            </Button>
+          </div>
         }
       />
       {actionError && (

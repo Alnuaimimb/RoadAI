@@ -1,0 +1,63 @@
+env:
+  # Public Firebase client config (safe to expose; required for Next.js client)
+  - variable: NEXT_PUBLIC_FIREBASE_API_KEY
+    value: "AIzaSyBHn74j_P5ViH-OWxPCSS9gTDQovnYRD7M"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+    value: "roadai-67fba.firebaseapp.com"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+    value: "roadai-67fba"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
+    value: "roadai-67fba.firebasestorage.app"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+    value: "468063836487"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_APP_ID
+    value: "1:468063836487:web:6c0235f6a56a72aaeb1462"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_APP_URL
+    value: "https://roadai-67fba.web.app"
+    availability:
+      - BUILD
+      - RUNTIME
+
+  # Server-only secrets (stored in Secret Manager)
+  - variable: INGEST_API_SECRET
+    secret: INGEST_API_SECRET
+    availability:
+      - RUNTIME
+  - variable: FB_ADMIN_PROJECT_ID
+    secret: FB_ADMIN_PROJECT_ID
+    availability:
+      - RUNTIME
+  - variable: FB_ADMIN_CLIENT_EMAIL
+    secret: FB_ADMIN_CLIENT_EMAIL
+    availability:
+      - RUNTIME
+  - variable: FB_ADMIN_PRIVATE_KEY
+    secret: FB_ADMIN_PRIVATE_KEY
+    availability:
+      - RUNTIME
+  - variable: OPENAI_API_KEY
+    secret: OPENAI_API_KEY
+    availability:
+      - RUNTIME
+  - variable: OPENAI_MODEL
+    value: "gpt-4.1-mini"
+    availability:
+      - RUNTIME

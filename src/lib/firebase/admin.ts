@@ -8,13 +8,13 @@ function getAdminApp(): App {
     return getApps()[0];
   }
 
-  const projectId = process.env.FIREBASE_PROJECT_ID;
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  const projectId = process.env.FB_ADMIN_PROJECT_ID;
+  const clientEmail = process.env.FB_ADMIN_CLIENT_EMAIL;
+  const privateKey = process.env.FB_ADMIN_PRIVATE_KEY?.replace(/\\n/g, "\n");
 
   if (!projectId || !clientEmail || !privateKey) {
     throw new Error(
-      "Firebase Admin SDK credentials not configured. Set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY env vars."
+      "Firebase Admin SDK credentials not configured. Set FB_ADMIN_PROJECT_ID, FB_ADMIN_CLIENT_EMAIL, and FB_ADMIN_PRIVATE_KEY env vars."
     );
   }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
 import { DataTable, type Column } from "@/components/shared/data-table";
@@ -8,6 +8,8 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/shared/empty-state";
 import { LoadingSpinner } from "@/components/shared/loading-spinner";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -18,6 +20,7 @@ import {
 import { Search, AlertCircle } from "lucide-react";
 import { useViolations } from "@/hooks/use-violations";
 import { useLocale } from "@/hooks/use-locale";
+import { Badge } from "@/components/ui/badge";
 import {
   getViolationTypeLabel,
   getViolationTypeOptions,
@@ -26,12 +29,15 @@ import {
 import { formatRelativeTime } from "@/lib/utils";
 import type { Violation } from "@/types";
 
+const CONFIDENCE_STORAGE_KEY = "roadai_show_confidence";
+
 const VIOLATIONS_COPY = {
   ar: {
     plateNumber: "رقم اللوحة",
     violationType: "نوع المخالفة",
     status: "الحالة",
     confidence: "نسبة الثقة",
+    showConfidence: "إظهار نسبة الثقة",
     camera: "الكاميرا",
     time: "الوقت",
     loadError: "تعذر تحميل المخالفات",
@@ -48,6 +54,7 @@ const VIOLATIONS_COPY = {
     violationType: "Violation Type",
     status: "Status",
     confidence: "Confidence",
+    showConfidence: "Show Confidence",
     camera: "Camera",
     time: "Time",
     loadError: "Unable to load violations",
@@ -71,13 +78,29 @@ export default function ViolationsPage() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [showConfidence, setShowConfidence] = useState(true);
+
+  useEffect(() => {
+    const stored = localStorage.getItem(CONFIDENCE_STORAGE_KEY);
+    if (stored !== null) setShowConfidence(stored === "true");
+  }, []);
+
+  const handleConfidenceToggle = (checked: boolean) => {
+    setShowConfidence(checked);
+    localStorage.setItem(CONFIDENCE_STORAGE_KEY, String(checked));
+  };
 
   const filtered = useMemo(() => {
     return violations.filter((v) => {
       if (search && !v.plateNumber.toLowerCase().includes(search.toLowerCase())) {
         return false;
       }
-      if (typeFilter !== "all" && v.violationType !== typeFilter) return false;
+      if (typeFilter !== "all") {
+        const types = v.violations?.length
+          ? v.violations.map((vi) => vi.type)
+          : [v.violationType];
+        if (!types.includes(typeFilter as typeof v.violationType)) return false;
+      }
       if (statusFilter !== "all" && v.status !== statusFilter) return false;
       return true;
     });
@@ -95,31 +118,48 @@ export default function ViolationsPage() {
       key: "type",
       header: copy.violationType,
       sortable: true,
-      render: (v) => getViolationTypeLabel(v.violationType, locale),
+      render: (v) => {
+        const items = v.violations?.length
+          ? v.violations
+          : [{ type: v.violationType, confidence: v.confidence }];
+        return (
+          <div className="flex flex-wrap gap-1">
+            {items.map((item, i) => (
+              <Badge key={i} variant="outline">
+                {getViolationTypeLabel(item.type, locale)}
+              </Badge>
+            ))}
+          </div>
+        );
+      },
     },
     {
       key: "status",
       header: copy.status,
       render: (v) => <StatusPill status={v.status} />,
     },
-    {
-      key: "confidence",
-      header: copy.confidence,
-      sortable: true,
-      render: (v) => (
-        <span
-          className={
-            v.confidence >= 0.9
-              ? "text-green-500"
-              : v.confidence >= 0.7
-              ? "text-amber-500"
-              : "text-red-500"
-          }
-        >
-          {(v.confidence * 100).toFixed(0)}%
-        </span>
-      ),
-    },
+    ...(showConfidence
+      ? [
+          {
+            key: "confidence",
+            header: copy.confidence,
+            sortable: true,
+            render: (v: Violation) => (
+              <span
+                className={
+                  v.confidence >= 0.9
+                    ? "text-green-500"
+                    : v.confidence >= 0.7
+                    ? "text-amber-500"
+                    : "text-red-500"
+                }
+              >
+                {(v.confidence * 100).toFixed(0)}%
+              </span>
+            ),
+          } as Column<Violation>,
+        ]
+      : []),
     {
       key: "camera",
       header: copy.camera,
@@ -159,6 +199,17 @@ export default function ViolationsPage() {
         title={copy.title}
         description={copy.description}
       />
+
+      <div className="flex items-center gap-2">
+        <Switch
+          id="show-confidence"
+          checked={showConfidence}
+          onCheckedChange={handleConfidenceToggle}
+        />
+        <Label htmlFor="show-confidence" className="text-sm cursor-pointer">
+          {copy.showConfidence}
+        </Label>
+      </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1 sm:max-w-xs">

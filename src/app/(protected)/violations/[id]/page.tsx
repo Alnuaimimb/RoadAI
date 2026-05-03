@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
@@ -13,6 +13,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   CheckCircle,
   XCircle,
   ArrowLeft,
@@ -21,13 +28,21 @@ import {
   Car,
   FileText,
   AlertCircle,
+  Pencil,
+  Check,
+  X,
+  Plus,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { jsPDF } from "jspdf";
 import { useViolation } from "@/hooks/use-violation";
+import { useViolations } from "@/hooks/use-violations";
 import { useAuth } from "@/hooks/use-auth";
 import { useLocale } from "@/hooks/use-locale";
-import { updateViolationStatus } from "@/services/violations.service";
-import { getViolationTypeLabel, getStatusLabel } from "@/lib/constants";
+import { updateViolationStatus, updatePlateNumber, updateViolations } from "@/services/violations.service";
+import { getViolationTypeLabel, getStatusLabel, VIOLATION_TYPES } from "@/lib/constants";
 import {
   formatDate,
   cn,
@@ -37,6 +52,8 @@ import {
 } from "@/lib/utils";
 import type { Violation } from "@/types";
 
+const CONFIDENCE_STORAGE_KEY = "roadai_show_confidence";
+
 const VIOLATION_DETAIL_COPY = {
   ar: {
     loadError: "تعذر تحميل المخالفة",
@@ -44,7 +61,7 @@ const VIOLATION_DETAIL_COPY = {
     notFound: "لم يتم العثور على المخالفة",
     notFoundDescription: "المخالفة التي تبحث عنها غير موجودة.",
     unknownUser: "غير معروف",
-    updateError: "تعذر تحديث الحالة",
+    updateError: "تعذر التحديث",
     violationPrefix: "مخالفة",
     back: "رجوع",
     exportPdf: "تصدير PDF",
@@ -70,6 +87,12 @@ const VIOLATION_DETAIL_COPY = {
     confirmViolationDescription: "هل أنت متأكد من تأكيد هذه المخالفة؟ سيتم اعتمادها كمخالفة مؤكدة.",
     rejectViolationTitle: "رفض المخالفة",
     rejectViolationDescription: "هل أنت متأكد من رفض هذه المخالفة؟ سيتم اعتبارها إنذارًا كاذبًا.",
+    addViolation: "إضافة مخالفة",
+    selectViolationType: "اختر نوع المخالفة",
+    addViolationError: "تعذر إضافة المخالفة",
+    manualLabel: "يدوي",
+    prevViolation: "السابق",
+    nextViolation: "التالي",
     pdf: {
       title: "تذكرة مخالفة مرورية",
       ticketNumber: "رقم التذكرة",
@@ -120,6 +143,12 @@ const VIOLATION_DETAIL_COPY = {
     confirmViolationDescription: "Are you sure you want to confirm this violation? It will be marked as verified.",
     rejectViolationTitle: "Reject violation",
     rejectViolationDescription: "Are you sure you want to reject this violation? It will be treated as a false positive.",
+    addViolation: "Add Violation",
+    selectViolationType: "Select violation type",
+    addViolationError: "Unable to add violation",
+    manualLabel: "Manual",
+    prevViolation: "Previous",
+    nextViolation: "Next",
     pdf: {
       title: "Traffic Violation Ticket",
       ticketNumber: "Ticket Number",
@@ -150,11 +179,29 @@ export default function ViolationDetailPage({
   const copy = VIOLATION_DETAIL_COPY[locale];
   const { user } = useAuth();
   const { violation, loading, error } = useViolation(params.id);
+  const { violations: allViolationsList } = useViolations();
+  const currentIndex = allViolationsList.findIndex((v) => v.id === params.id);
+  const prevId = currentIndex > 0 ? allViolationsList[currentIndex - 1].id : null;
+  const nextId = currentIndex !== -1 && currentIndex < allViolationsList.length - 1 ? allViolationsList[currentIndex + 1].id : null;
   const [notes, setNotes] = useState("");
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [editingPlate, setEditingPlate] = useState(false);
+  const [plateValue, setPlateValue] = useState("");
+  const [plateLoading, setPlateLoading] = useState(false);
+  const [plateError, setPlateError] = useState<string | null>(null);
+  const [addingViolation, setAddingViolation] = useState(false);
+  const [newViolationType, setNewViolationType] = useState("");
+  const [addViolationLoading, setAddViolationLoading] = useState(false);
+  const [addViolationError, setAddViolationError] = useState<string | null>(null);
+  const [showConfidence, setShowConfidence] = useState(true);
+
+  useEffect(() => {
+    const stored = localStorage.getItem(CONFIDENCE_STORAGE_KEY);
+    if (stored !== null) setShowConfidence(stored === "true");
+  }, []);
 
   if (loading) {
     return <LoadingSpinner />;
@@ -182,7 +229,9 @@ export default function ViolationDetailPage({
     );
   }
 
-  const typeLabel = getViolationTypeLabel(violation.violationType, locale);
+  const allViolations = violation.violations?.length
+    ? violation.violations
+    : [{ type: violation.violationType, confidence: violation.confidence }];
 
   const handleStatusUpdate = async (newStatus: "verified" | "rejected") => {
     if (!user) return;
@@ -206,7 +255,63 @@ export default function ViolationDetailPage({
     }
   };
 
-  const handleExportPDF = (v: Violation, label: string) => {
+  const handleSavePlate = async () => {
+    if (!user || !violation) return;
+    const trimmed = plateValue.trim().toUpperCase();
+    if (!trimmed || trimmed === violation.plateNumber) {
+      setEditingPlate(false);
+      return;
+    }
+    setPlateLoading(true);
+    setPlateError(null);
+    try {
+      await updatePlateNumber(
+        violation.id,
+        trimmed,
+        user.uid,
+        user.displayName || user.email || copy.unknownUser,
+        violation.plateNumber
+      );
+      setEditingPlate(false);
+    } catch (err) {
+      setPlateError(err instanceof Error ? err.message : copy.updateError);
+    } finally {
+      setPlateLoading(false);
+    }
+  };
+
+  const handleAddViolation = async () => {
+    if (!user || !violation || !newViolationType) return;
+    const existing = violation.violations?.length
+      ? violation.violations
+      : [{ type: violation.violationType, confidence: violation.confidence }];
+    setAddViolationLoading(true);
+    setAddViolationError(null);
+    try {
+      const updated = [...existing, { type: newViolationType, confidence: 1.0 }];
+      await updateViolations(
+        violation.id,
+        updated,
+        user.uid,
+        user.displayName || user.email || copy.unknownUser,
+        [getViolationTypeLabel(newViolationType, locale)]
+      );
+      setAddingViolation(false);
+      setNewViolationType("");
+    } catch (err) {
+      setAddViolationError(err instanceof Error ? err.message : copy.addViolationError);
+    } finally {
+      setAddViolationLoading(false);
+    }
+  };
+
+  const handleExportPDF = (v: Violation) => {
+    const pdfViolations = v.violations?.length
+      ? v.violations
+      : [{ type: v.violationType, confidence: v.confidence }];
+    const label = pdfViolations
+      .map((vi) => `${getViolationTypeLabel(vi.type, locale)} (${(vi.confidence * 100).toFixed(0)}%)`)
+      .join(", ");
     const pdfCopy = copy.pdf;
     const pdf = new jsPDF({ unit: "mm", format: "a4" });
     const pw = pdf.internal.pageSize.getWidth();
@@ -340,11 +445,11 @@ export default function ViolationDetailPage({
         title={`${copy.violationPrefix} ${violation.id.slice(0, 8).toUpperCase()}`}
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => router.back()}>
+            <Button variant="outline" size="sm" onClick={() => router.push("/violations")}>
               <ArrowLeft className="me-2 h-4 w-4" />
               {copy.back}
             </Button>
-            <Button variant="outline" size="sm" onClick={() => handleExportPDF(violation, typeLabel)}>
+            <Button variant="outline" size="sm" onClick={() => handleExportPDF(violation)}>
               <Download className="me-2 h-4 w-4" />
               {copy.exportPdf}
             </Button>
@@ -405,30 +510,143 @@ export default function ViolationDetailPage({
               <StatusPill status={violation.status} />
             </div>
             <Separator />
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">{copy.plateNumber}</span>
-              <span className="font-mono font-medium">{violation.plateNumber}</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm text-muted-foreground shrink-0">{copy.plateNumber}</span>
+              {editingPlate ? (
+                <div className="flex items-center gap-1">
+                  <Input
+                    value={plateValue}
+                    onChange={(e) => setPlateValue(e.target.value.toUpperCase())}
+                    className="h-7 w-32 font-mono text-sm"
+                    autoFocus
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleSavePlate();
+                      if (e.key === "Escape") setEditingPlate(false);
+                    }}
+                    disabled={plateLoading}
+                  />
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7 text-green-500 hover:text-green-600"
+                    onClick={handleSavePlate}
+                    disabled={plateLoading}
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7 text-muted-foreground"
+                    onClick={() => setEditingPlate(false)}
+                    disabled={plateLoading}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1">
+                  <span className="font-mono font-medium">{violation.plateNumber}</span>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                    onClick={() => {
+                      setPlateValue(violation.plateNumber);
+                      setPlateError(null);
+                      setEditingPlate(true);
+                    }}
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </Button>
+                </div>
+              )}
             </div>
+            {plateError && (
+              <p className="text-xs text-red-500">{plateError}</p>
+            )}
             <Separator />
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">{copy.violationType}</span>
-              <Badge variant="outline">{typeLabel}</Badge>
-            </div>
-            <Separator />
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">{copy.confidence}</span>
-              <span
-                className={cn(
-                  "font-medium",
-                  violation.confidence >= 0.9
-                    ? "text-green-500"
-                    : violation.confidence >= 0.7
-                    ? "text-amber-500"
-                    : "text-red-500"
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-sm text-muted-foreground shrink-0">{copy.violationType}</span>
+              <div className="flex flex-col items-end gap-1.5">
+                {allViolations.map((item, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <Badge variant="outline">
+                      {getViolationTypeLabel(item.type, locale)}
+                    </Badge>
+                    {showConfidence && (
+                      <span
+                        className={cn(
+                          "text-xs font-medium",
+                          item.confidence >= 0.9
+                            ? "text-green-500"
+                            : item.confidence >= 0.7
+                            ? "text-amber-500"
+                            : "text-red-500"
+                        )}
+                      >
+                        {item.confidence >= 1.0
+                          ? copy.manualLabel
+                          : `${(item.confidence * 100).toFixed(0)}%`}
+                      </span>
+                    )}
+                  </div>
+                ))}
+                {addingViolation ? (
+                  <div className="flex items-center gap-1 mt-1">
+                    <Select
+                      value={newViolationType}
+                      onValueChange={setNewViolationType}
+                    >
+                      <SelectTrigger className="h-7 w-40 text-xs">
+                        <SelectValue placeholder={copy.selectViolationType} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {VIOLATION_TYPES.filter(
+                          (t) => !allViolations.some((v) => v.type === t.value)
+                        ).map((t) => (
+                          <SelectItem key={t.value} value={t.value} className="text-xs">
+                            {getViolationTypeLabel(t.value, locale)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7 text-green-500 hover:text-green-600"
+                      onClick={handleAddViolation}
+                      disabled={addViolationLoading || !newViolationType}
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7 text-muted-foreground"
+                      onClick={() => { setAddingViolation(false); setNewViolationType(""); }}
+                      disabled={addViolationLoading}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                ) : (
+                  allViolations.length < VIOLATION_TYPES.length && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground mt-0.5"
+                      onClick={() => setAddingViolation(true)}
+                    >
+                      <Plus className="h-3 w-3 me-1" />
+                      {copy.addViolation}
+                    </Button>
+                  )
                 )}
-              >
-                {(violation.confidence * 100).toFixed(0)}%
-              </span>
+                {addViolationError && (
+                  <p className="text-xs text-red-500">{addViolationError}</p>
+                )}
+              </div>
             </div>
             <Separator />
             <div className="flex items-center justify-between">
@@ -465,7 +683,7 @@ export default function ViolationDetailPage({
             <div className="flex gap-3">
               <Button
                 onClick={() => setVerifyOpen(true)}
-                className="bg-green-600 hover:bg-green-700"
+                className="bg-green-600 text-white hover:bg-green-700"
                 disabled={actionLoading}
               >
                 <CheckCircle className="me-2 h-4 w-4" />
@@ -523,6 +741,35 @@ export default function ViolationDetailPage({
           </div>
         </CardContent>
       </Card>
+
+      {/* Bottom navigation */}
+      <div className="flex items-center justify-center">
+        <div className="flex items-center border rounded-md overflow-hidden">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-none border-e h-9 px-4"
+            disabled={!prevId}
+            onClick={() => prevId && router.push(`/violations/${prevId}`)}
+          >
+            <ChevronLeft className="h-4 w-4 me-1" />
+            {copy.prevViolation}
+          </Button>
+          <span className="px-3 text-xs text-muted-foreground tabular-nums">
+            {currentIndex !== -1 ? `${currentIndex + 1} / ${allViolationsList.length}` : "—"}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-none border-s h-9 px-4"
+            disabled={!nextId}
+            onClick={() => nextId && router.push(`/violations/${nextId}`)}
+          >
+            {copy.nextViolation}
+            <ChevronRight className="h-4 w-4 ms-1" />
+          </Button>
+        </div>
+      </div>
 
       <ConfirmDialog
         open={verifyOpen}

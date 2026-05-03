@@ -1,12 +1,7 @@
 export const VIOLATION_TYPES = [
-  { value: "speeding", label: "تجاوز السرعة" },
-  { value: "red_light", label: "قطع الإشارة الحمراء" },
-  { value: "illegal_parking", label: "وقوف غير قانوني" },
-  { value: "wrong_way", label: "السير عكس الاتجاه" },
-  { value: "no_seatbelt", label: "عدم ربط حزام الأمان" },
-  { value: "phone_usage", label: "استخدام الهاتف" },
-  { value: "illegal_turn", label: "انعطاف غير قانوني" },
-  { value: "tint_violation", label: "مخالفة التظليل" },
+  { value: "illegal_tint", label: "تظليل غير قانوني" },
+  { value: "damaged_body", label: "هيكل متضرر" },
+  { value: "broken_window", label: "زجاج مكسور" },
 ] as const;
 
 export type ViolationType = (typeof VIOLATION_TYPES)[number]["value"];
@@ -53,14 +48,9 @@ const createLabelMap = <T extends ReadonlyArray<LabeledValue>>(items: T) =>
 export const DEFAULT_LOCALE: AppLocale = "ar";
 const EN_LABELS = {
   violationTypes: {
-    speeding: "Speeding",
-    red_light: "Red Light",
-    illegal_parking: "Illegal Parking",
-    wrong_way: "Wrong Way",
-    no_seatbelt: "No Seatbelt",
-    phone_usage: "Phone Usage",
-    illegal_turn: "Illegal Turn",
-    tint_violation: "Tint Violation",
+    illegal_tint: "Illegal Tint",
+    damaged_body: "Damaged Car Body",
+    broken_window: "Broken Window",
   } as Record<ViolationType, string>,
   violationStatuses: {
     pending: "Pending",

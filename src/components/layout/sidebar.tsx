@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   AlertTriangle,
   BarChart3,
+  MessageSquareText,
   Camera,
   Users,
   Settings,
@@ -32,6 +33,7 @@ const SIDEBAR_COPY = {
     dashboard: "لوحة التحكم",
     violations: "المخالفات",
     analytics: "التحليلات",
+    assistant: "المساعد الذكي",
     cameras: "الكاميرات",
     users: "المستخدمون",
     settings: "الإعدادات",
@@ -45,6 +47,7 @@ const SIDEBAR_COPY = {
     dashboard: "Dashboard",
     violations: "Violations",
     analytics: "Analytics",
+    assistant: "Assistant",
     cameras: "Cameras",
     users: "Users",
     settings: "Settings",
@@ -99,6 +102,7 @@ function NavLink({
 export function Sidebar({ isAdmin = false }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
+  const safePathname = pathname ?? "";
   const { locale, direction } = useLocale();
   const copy = SIDEBAR_COPY[locale];
   const isRtl = direction === "rtl";
@@ -107,6 +111,7 @@ export function Sidebar({ isAdmin = false }: SidebarProps) {
     { label: copy.dashboard, href: "/dashboard", icon: LayoutDashboard },
     { label: copy.violations, href: "/violations", icon: AlertTriangle },
     { label: copy.analytics, href: "/analytics", icon: BarChart3 },
+    { label: copy.assistant, href: "/assistant", icon: MessageSquareText },
   ];
 
   const adminItems: NavItem[] = [
@@ -147,7 +152,7 @@ export function Sidebar({ isAdmin = false }: SidebarProps) {
               key={item.href}
               item={item}
               collapsed={isCollapsed}
-              pathname={pathname}
+              pathname={safePathname}
             />
           ))}
         </div>
@@ -166,7 +171,7 @@ export function Sidebar({ isAdmin = false }: SidebarProps) {
                   key={item.href}
                   item={item}
                   collapsed={isCollapsed}
-                  pathname={pathname}
+                  pathname={safePathname}
                 />
               ))}
             </div>

@@ -2,6 +2,7 @@
 
 import { Sidebar } from "./sidebar";
 import { TopBar } from "./top-bar";
+import { FloatingViolationChat } from "@/components/chat/floating-violation-chat";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -36,6 +37,7 @@ export function AppShell({
         <main className="flex-1 overflow-y-auto bg-background p-4 lg:p-6">
           {children}
         </main>
+        <FloatingViolationChat />
       </div>
     </div>
   );

@@ -17,8 +17,10 @@ import { type UserRole, getUserRoleOptions } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
 import { getUsers, toggleUserActive, updateUserRole } from "@/services/users.service";
 import type { UserRecord } from "@/types";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, UserPlus } from "lucide-react";
 import { useLocale } from "@/hooks/use-locale";
+import { Button } from "@/components/ui/button";
+import { InviteUserDialog } from "@/components/admin/invite-user-dialog";
 
 const USERS_COPY = {
   ar: {
@@ -33,6 +35,7 @@ const USERS_COPY = {
     title: "إدارة المستخدمين",
     description: "إدارة الأدوار وصلاحيات الوصول",
     emptyMessage: "لا يوجد مستخدمون",
+    addUser: "إضافة مستخدم",
   },
   en: {
     loadError: "Unable to load users",
@@ -46,6 +49,7 @@ const USERS_COPY = {
     title: "User Management",
     description: "Manage roles and access permissions",
     emptyMessage: "No users found",
+    addUser: "Add User",
   },
 } as const;
 
@@ -57,6 +61,7 @@ export default function UsersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   useEffect(() => {
     getUsers()
@@ -180,6 +185,17 @@ export default function UsersPage() {
       <PageHeader
         title={copy.title}
         description={copy.description}
+        actions={
+          <Button onClick={() => setInviteOpen(true)}>
+            <UserPlus className="me-2 h-4 w-4" />
+            {copy.addUser}
+          </Button>
+        }
+      />
+      <InviteUserDialog
+        open={inviteOpen}
+        onOpenChange={setInviteOpen}
+        onSuccess={(user) => setUsers((prev) => [user, ...prev])}
       />
       {error && (
         <div className="rounded-md bg-red-500/10 p-3 text-sm text-red-500">

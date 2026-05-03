@@ -29,7 +29,7 @@ export default function RootLayout({
       <body className={`${inter.variable} ${notoKufiArabic.variable} font-sans antialiased`}>
         <ThemeProvider
           attribute="class"
-          defaultTheme="light"
+          defaultTheme="dark"
           enableSystem={true}
           disableTransitionOnChange
         >

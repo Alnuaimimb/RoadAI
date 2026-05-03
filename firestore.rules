@@ -19,7 +19,7 @@ service cloud.firestore {
     match /violations/{violationId} {
       allow read: if isAuthenticated();
       allow update: if isOperatorOrAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'notes', 'verifiedBy', 'verifiedAt', 'auditTrail']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'notes', 'verifiedBy', 'verifiedAt', 'auditTrail', 'plateNumber', 'violations', 'violationType', 'confidence']);
       allow create, delete: if false; // Only via Admin SDK
     }
 
@@ -35,12 +35,6 @@ service cloud.firestore {
     match /cameras/{cameraId} {
       allow read: if isAuthenticated();
       allow write: if isAdmin();
-    }
-
-    // Daily Aggregates - read only (server writes)
-    match /dailyAggregates/{dateId} {
-      allow read: if isAuthenticated();
-      allow write: if false; // Only via Admin SDK
     }
 
     // Users collection
